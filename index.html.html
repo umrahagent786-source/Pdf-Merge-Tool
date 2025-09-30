@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Haq Travel PDF Portal (Stable Version)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <style>
+    :root {
+        --primary: #2c3e50;
+        --secondary: #3498db;
+        --success: #2ecc71;
+        --light: #ecf0f1;
+        --dark: #2c3e50;
+        --text: #34495e;
+        --gradient-primary: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+    }
+
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: var(--light);
+        color: var(--text);
+        padding: 20px;
+        margin: 0;
+    }
+
+    h1 {
+        text-align: center;
+        color: var(--primary);
+        margin-bottom: 30px;
+    }
+
+    .container {
+        max-width: 800px;
+        margin: auto;
+        background: #fff;
+        padding: 30px;
+        border-radius: 15px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+
+    .section {
+        margin-bottom: 25px;
+    }
+    
+    label {
+        font-weight: 600;
+        margin-bottom: 10px;
+        display: block;
+    }
+
+    #dropArea {
+        border: 2px dashed var(--secondary);
+        padding: 40px;
+        border-radius: 10px;
+        text-align: center;
+        cursor: pointer;
+        background: #fafafa;
+        transition: all 0.3s ease;
+    }
+
+    #dropArea.dragover {
+        background: #eaf5fe;
+        border-color: var(--primary);
+    }
+    
+    #dropArea p {
+        margin: 0;
+        font-size: 18px;
+        color: var(--primary);
+    }
+
+    .button-group {
+        text-align: center;
+        margin-top: 20px;
+    }
+
+    button {
+        margin: 5px;
+        padding: 12px 25px;
+        font-size: 16px;
+        border: none;
+        border-radius: 8px;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    
+    button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    }
+
+    #downloadBtn {
+        background: var(--gradient-primary);
+    }
+
+    #previewBtn {
+        background: linear-gradient(135deg, #2980b9 0%, #3498db 100%);
+    }
+
+    #refreshBtn {
+        background: linear-gradient(135deg, #7f8c8d 0%, #95a5a6 100%);
+    }
+
+    #fileList {
+        margin-top: 20px;
+        font-size: 16px;
+        color: var(--text);
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 8px;
+    }
+    
+    #fileList ul {
+        list-style-type: none;
+        padding: 0;
+    }
+    
+    #fileList li {
+        padding: 8px 0;
+        border-bottom: 1px solid #eee;
+    }
+    
+    #fileList li:last-child {
+        border-bottom: none;
+    }
+
+    iframe {
+        width: 100%;
+        height: 500px;
+        border: 1px solid #ddd;
+        display: none;
+        margin-top: 20px;
+        border-radius: 8px;
+    }
+
+    img.preview-image {
+        max-height: 100px;
+        display: block;
+        margin-top: 10px;
+        border-radius: 8px;
+        border: 2px solid #eee;
+        padding: 5px;
+    }
+
+    .loading {
+        display: none;
+        text-align: center;
+        margin: 20px 0;
+        font-size: 18px;
+        color: var(--primary);
+    }
+
+    .error {
+        color: #e74c3c;
+        margin-top: 10px;
+        font-weight: bold;
+        text-align: center;
+    }
+    
+    input[type="file"] {
+        margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Haq Travel PDF Portal</h1>
+  <div class="container">
+    <div class="section">
+      <label for="headerInput">Upload Header Image (PNG/JPEG):</label>
+      <input type="file" id="headerInput" accept="image/*"><br>
+      <img id="headerPreview" class="preview-image" style="display:none">
+    </div>
+    <div class="section">
+      <label for="footerInput">Upload Footer Image (PNG/JPEG):</label>
+      <input type="file" id="footerInput" accept="image/*"><br>
+      <img id="footerPreview" class="preview-image" style="display:none">
+    </div>
+
+    <div class="section">
+        <label for="fileInput">Upload PDF/Image Files:</label>
+      <div id="dropArea">
+          <p>Drag & Drop PDF/JPG/PNG files here or click to browse</p>
+      </div>
+      <input type="file" id="fileInput" accept=".pdf,image/jpeg,image/png" multiple style="display:none">
+      <div id="fileList"><i>No files uploaded</i></div>
+      <div id="errorMessage" class="error"></div>
+    </div>
+
+    <div class="loading" id="loadingIndicator">
+      <p>Processing files, please wait...</p>
+    </div>
+
+    <div class="button-group">
+      <button id="refreshBtn">Clear Files</button>
+      <button id="previewBtn">Preview PDF</button>
+      <button id="downloadBtn">Download PDF</button>
+    </div>
+
+    <iframe id="pdfPreview"></iframe>
+  </div>
+
+  <script>
+    let filesArray = [];
+    let headerBase64 = "", footerBase64 = "";
+
+    const headerInput = document.getElementById("headerInput");
+    const footerInput = document.getElementById("footerInput");
+    const headerPreview = document.getElementById("headerPreview");
+    const footerPreview = document.getElementById("footerPreview");
+    const dropArea = document.getElementById("dropArea");
+    const fileInput = document.getElementById("fileInput");
+    const fileList = document.getElementById("fileList");
+    const loadingIndicator = document.getElementById("loadingIndicator");
+    const errorMessage = document.getElementById("errorMessage");
+
+    function showError(message) {
+      errorMessage.textContent = message;
+      setTimeout(() => errorMessage.textContent = '', 5000);
+    }
+
+    function toBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject("Base64 conversion failed");
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updateFileList() {
+      fileList.innerHTML = filesArray.length
+        ? "<ul>" + filesArray.map(f => `<li>${f.name}</li>`).join("") + "</ul>"
+        : "<i>No files uploaded</i>";
+    }
+
+    function addFiles(files) {
+      for (let f of files) {
+        if (["application/pdf", "image/jpeg", "image/png"].includes(f.type)) {
+          filesArray.push(f);
+        }
+      }
+      updateFileList();
+    }
+
+    headerInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        headerBase64 = await toBase64(file);
+        headerPreview.src = headerBase64;
+        headerPreview.style.display = "block";
+      }
+    };
+
+    footerInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        footerBase64 = await toBase64(file);
+        footerPreview.src = footerBase64;
+        footerPreview.style.display = "block";
+      }
+    };
+
+    dropArea.onclick = () => fileInput.click();
+    dropArea.ondragover = e => { e.preventDefault(); dropArea.classList.add("dragover"); };
+    dropArea.ondragleave = () => dropArea.classList.remove("dragover");
+    dropArea.ondrop = e => {
+      e.preventDefault(); dropArea.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    };
+    fileInput.onchange = e => addFiles(e.target.files);
+
+    async function mergeAndGeneratePdf(preview = false) {
+      if (!filesArray.length) return showError("No files to process!");
+
+      loadingIndicator.style.display = "block";
+
+      const { PDFDocument } = PDFLib;
+      const mergedPdf = await PDFDocument.create();
+      const A4 = [595.28, 841.89];
+      const MARGIN_TOP = 80, MARGIN_BOTTOM = 80;
+
+      let headerImg = null, footerImg = null;
+      if (headerBase64) headerImg = headerBase64.includes("png") ? await mergedPdf.embedPng(headerBase64) : await mergedPdf.embedJpg(headerBase64);
+      if (footerBase64) footerImg = footerBase64.includes("png") ? await mergedPdf.embedPng(footerBase64) : await mergedPdf.embedJpg(footerBase64);
+
+      for (let file of filesArray) {
+        const bytes = await file.arrayBuffer();
+
+        if (file.type === "application/pdf") {
+          const srcPdf = await PDFDocument.load(bytes);
+          const pages = srcPdf.getPages();
+
+          for (const srcPage of pages) {
+            const embeddedPage = await mergedPdf.embedPage(srcPage);
+            const { width, height } = embeddedPage.size();
+            const scale = Math.min((A4[0] - 40) / width, (A4[1] - MARGIN_TOP - MARGIN_BOTTOM) / height);
+            const newPage = mergedPdf.addPage(A4);
+
+            newPage.drawPage(embeddedPage, {
+              x: (A4[0] - width * scale) / 2,
+              y: MARGIN_BOTTOM,
+              xScale: scale,
+              yScale: scale
+            });
+          }
+        } else {
+          const img = file.type.includes("png") ? await mergedPdf.embedPng(bytes) : await mergedPdf.embedJpg(bytes);
+          const dims = img.scaleToFit(A4[0] - 40, A4[1] - MARGIN_TOP - MARGIN_BOTTOM);
+          const page = mergedPdf.addPage(A4);
+          page.drawImage(img, {
+            x: (A4[0] - dims.width) / 2,
+            y: MARGIN_BOTTOM + (A4[1] - MARGIN_TOP - MARGIN_BOTTOM - dims.height) / 2,
+            width: dims.width,
+            height: dims.height
+          });
+        }
+      }
+
+      for (const page of mergedPdf.getPages()) {
+        const { width, height } = page.getSize();
+        if (headerImg) {
+          const dims = headerImg.scaleToFit(width - 40, 60);
+          page.drawImage(headerImg, { x: (width - dims.width) / 2, y: height - dims.height - 10, width: dims.width, height: dims.height });
+        }
+        if (footerImg) {
+          const dims = footerImg.scaleToFit(width - 40, 60);
+          page.drawImage(footerImg, { x: (width - dims.width) / 2, y: 10, width: dims.width, height: dims.height });
+        }
+      }
+
+      const pdfBytes = await mergedPdf.save();
+      const blob = new Blob([pdfBytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+
+      if (preview) {
+        const iframe = document.getElementById("pdfPreview");
+        iframe.style.display = "block";
+        iframe.src = url;
+      } else {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "HaqTravel_Merged.pdf";
+        a.click();
+      }
+
+      loadingIndicator.style.display = "none";
+    }
+
+    document.getElementById("refreshBtn").onclick = () => {
+      filesArray = [];
+      headerBase64 = "";
+      footerBase64 = "";
+      fileInput.value = "";
+      headerInput.value = "";
+      footerInput.value = "";
+      headerPreview.style.display = "none";
+      footerPreview.style.display = "none";
+      updateFileList();
+      document.getElementById("pdfPreview").style.display = "none";
+    };
+
+    document.getElementById("previewBtn").onclick = () => mergeAndGeneratePdf(true);
+    document.getElementById("downloadBtn").onclick = () => mergeAndGeneratePdf(false);
+  </script>
+</body>
+</html>
